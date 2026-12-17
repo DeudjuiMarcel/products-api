@@ -1,0 +1,49 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: db-init-sql
+data:
+  init.sql: |
+    CREATE TABLE IF NOT EXISTS products (
+      id    SERIAL PRIMARY KEY,
+      name  TEXT UNIQUE NOT NULL,
+      price NUMERIC(10,2) NOT NULL
+    );
+    INSERT INTO products (name, price) VALUES
+      ('Clavier mécanique', 89.90),
+      ('Souris sans fil', 29.50),
+      ('Écran 27 pouces', 249.00),
+      ('Casque audio', 79.00)
+    ON CONFLICT (name) DO NOTHING;
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-init
+spec:
+  backoffLimit: 4
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: psql
+          image: quay.io/sclorg/postgresql-15-c9s:latest
+          envFrom:
+            - secretRef:
+                name: postgres-credentials
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              until pg_isready -h postgres -p 5432; do
+                echo "Attente de PostgreSQL..."; sleep 3
+              done
+              PGPASSWORD="$POSTGRESQL_PASSWORD" psql -h postgres \
+                -U "$POSTGRESQL_USER" -d "$POSTGRESQL_DATABASE" \
+                -v ON_ERROR_STOP=1 -f /sql/init.sql
+          volumeMounts:
+            - name: sql
+              mountPath: /sql
+      volumes:
+        - name: sql
+          configMap:
+            name: db-init-sql

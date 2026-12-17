@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-blue
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: api-bg
+      color: blue
+  template:
+    metadata:
+      labels:
+        app: api-bg
+        color: blue
+    spec:
+      containers:
+        - name: api
+          image: api:v1
+          ports:
+            - containerPort: 8080
+          env:
+            - name: DB_HOST
+              value: postgres
+          envFrom:
+            - secretRef:
+                name: postgres-credentials
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            periodSeconds: 5
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-green
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: api-bg
+      color: green
+  template:
+    metadata:
+      labels:
+        app: api-bg
+        color: green
+    spec:
+      containers:
+        - name: api
+          image: api:v2
+          ports:
+            - containerPort: 8080
+          env:
+            - name: DB_HOST
+              value: postgres
+          envFrom:
+            - secretRef:
+                name: postgres-credentials
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            periodSeconds: 5
+---
+# Service de PRODUCTION : pointe sur blue au départ
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-bg
+spec:
+  selector:
+    app: api-bg
+    color: blue
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+# Service de PRÉVISUALISATION : toujours sur green, pour tester avant la bascule
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-green-preview
+spec:
+  selector:
+    app: api-bg
+    color: green
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
